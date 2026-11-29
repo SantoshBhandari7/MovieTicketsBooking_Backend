@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import Movie from "../models/movie.model";
 import { ApiError } from "../utils/apiError.utils";
 import { removeFile, upload } from "../utils/cloudinary.utils";
+import { getPagination } from "../utils/getPagination.util";
 
 const folder = "/posters";
 export const getAllMovies = async (
@@ -10,11 +11,46 @@ export const getAllMovies = async (
   next: NextFunction,
 ) => {
   try {
-    const movies = await Movie.find();
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      limit = 10,
+      page = 1,
+    } = req.query;
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    const filter: Record<string, any> = {};
+    if (query) {
+      filter.$or = [
+        {
+          title: {
+            $regex: query,
+            $options: "i",
+          },
+          description: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const movies = await Movie.find(filter)
+      .limit(perPage)
+      .skip(skip)
+      .sort({ [sortBy as string]: order === "DESC" ? -1 : 1 });
+
+    const total_count = await Movie.countDocuments(filter);
 
     res.status(200).json({
       message: "Movies fetched successfully",
-      data: movies,
+      data: {
+        movies,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       success: true,
       status: "success",
     });
