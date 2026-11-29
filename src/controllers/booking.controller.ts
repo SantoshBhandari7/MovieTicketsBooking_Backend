@@ -5,6 +5,7 @@ import Show from "../models/show.model";
 import User from "../models/user.model";
 import ShowSeat from "../models/showSteat.model";
 import { BookingStatus, PaymentStatus } from "../@types/enum.types";
+import { getPagination } from "../utils/getPagination.util";
 
 export const getAllBooking = async (
   req: Request,
@@ -12,14 +13,51 @@ export const getAllBooking = async (
   next: NextFunction,
 ) => {
   try {
-    const booking = await Booking.find()
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      page = 1,
+      limit = 10,
+    } = req.query;
+
+    const filter: any = {};
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    if (query) {
+      filter.$or = [
+        {
+          bookingNumber: Number(query) || -1,
+        },
+        {
+          status: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const booking = await Booking.find(filter)
       .populate("user")
       .populate("show")
-      .populate("seats");
+      .populate("seats")
+      .limit(perPage)
+      .skip(skip)
+      .sort({
+        [sortBy as string]: order === "DESC" ? -1 : 1,
+      });
+
+    const total_count = await Booking.countDocuments(filter);
 
     res.status(200).json({
       message: "booking fetch",
-      data: booking,
+      data: {
+        booking,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       status: "success",
       success: true,
     });
