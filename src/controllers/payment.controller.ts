@@ -3,6 +3,7 @@ import Payment from "../models/payment.model";
 import { ApiError } from "../utils/apiError.utils";
 import Booking from "../models/booking.model";
 import User from "../models/user.model";
+import { getPagination } from "../utils/getPagination.util";
 
 export const getAllPayments = async (
   req: Request,
@@ -10,11 +11,48 @@ export const getAllPayments = async (
   next: NextFunction,
 ) => {
   try {
-    const payments = await Payment.find();
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      limit = 10,
+      page = 1,
+    } = req.query;
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    const filter: Record<string, any> = {};
+    if (query) {
+      filter.$or = [
+        {
+          transactionId: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+        {
+          paymentStatus: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const payments = await Payment.find(filter)
+      .limit(perPage)
+      .skip(skip)
+      .sort({ [sortBy as string]: order === "DESC" ? -1 : 1 });
+
+    const total_count = await Payment.countDocuments(filter);
 
     res.status(200).json({
       message: "all payments are fetched",
-      data: payments,
+      data: {
+        payments,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       success: true,
       status: "success",
     });
