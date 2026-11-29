@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import Cinema from "../models/cinema.model";
 import { ApiError } from "../utils/apiError.utils";
+import { getPagination } from "../utils/getPagination.util";
 
 export const getAllCinema = async (
   req: Request,
@@ -8,11 +9,48 @@ export const getAllCinema = async (
   next: NextFunction,
 ) => {
   try {
-    const cinemas = await Cinema.find();
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      limit = 10,
+      page = 1,
+    } = req.query;
+
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    const filter: Record<string, any> = {};
+
+    if (query) {
+      filter.$or = [
+        {
+          name: {
+            $regex: query,
+            $options: "i",
+          },
+          location: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const cinemas = await Cinema.find(filter)
+      .limit(perPage)
+      .skip(skip)
+      .sort({ [sortBy as string]: order === "DESC" ? -1 : 1 });
+
+    const total_count = await Cinema.countDocuments(filter);
 
     res.status(200).json({
       message: "Cinema is fetched successfully",
-      data: cinemas,
+      data: {
+        cinemas,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       status: "Success",
       success: true,
     });
