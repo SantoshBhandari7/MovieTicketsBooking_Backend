@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import Screen from "../models/screen.model";
 import { ApiError } from "../utils/apiError.utils";
 import Cinema from "../models/cinema.model";
+import { getPagination } from "../utils/getPagination.util";
 
 export const getAllScreen = async (
   req: Request,
@@ -9,11 +10,49 @@ export const getAllScreen = async (
   next: NextFunction,
 ) => {
   try {
-    const screens = await Screen.find().populate("cinema");
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      limit = 10,
+      page = 1,
+    } = req.query;
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    const filter: Record<string, any> = {};
+    if (query) {
+      filter.$or = [
+        {
+          name: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+        {
+          screenNumber: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const screens = await Screen.find(filter)
+      .populate("cinema")
+      .limit(perPage)
+      .skip(skip)
+      .sort({ [sortBy as string]: order === "DESC" ? -1 : 1 });
+
+    const total_count = await Screen.countDocuments(filter);
 
     res.status(200).json({
       message: "Screen fetched success",
-      data: screens,
+      data: {
+        screens,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       success: true,
       status: "success",
     });
