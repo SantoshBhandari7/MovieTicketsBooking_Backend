@@ -7,6 +7,7 @@ import { initializeSocket } from "./config/socket.config";
 
 const Port = ENV_CONFIG.port;
 const DB_URI = ENV_CONFIG.DB_URI;
+
 const server = createServer(app);
 initializeSocket(server);
 
