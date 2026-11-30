@@ -3,6 +3,7 @@ import ShowSeat from "../models/showSteat.model";
 import { ApiError } from "../utils/apiError.utils";
 import Show from "../models/show.model";
 import Booking from "../models/booking.model";
+import { getPagination } from "../utils/getPagination.util";
 
 export const getAllSeats = async (
   req: Request,
@@ -10,11 +11,53 @@ export const getAllSeats = async (
   next: NextFunction,
 ) => {
   try {
-    const seats = await ShowSeat.find();
+    const {
+      query,
+      order = "DESC",
+      sortBy = "createdAt",
+      limit = 10,
+      page = 1,
+    } = req.query;
+    const perPage = Number(limit);
+    const currentPage = Number(page);
+    const skip = perPage * (currentPage - 1);
+
+    const filter: Record<string, any> = {};
+    if (query) {
+      filter.$or = [
+        {
+          seatNumber: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+        {
+          row: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+        {
+          type: {
+            $regex: query,
+            $options: "i",
+          },
+        },
+      ];
+    }
+
+    const seats = await ShowSeat.find(filter)
+      .limit(perPage)
+      .skip(skip)
+      .sort({ [sortBy as string]: order === "DESC" ? -1 : 1 });
+    const total_count = await ShowSeat.countDocuments(filter);
 
     res.status(200).json({
       message: "all seats fetched",
-      data: seats,
+      data: {
+        seats,
+        pagination: getPagination(total_count, perPage, currentPage),
+      },
       success: true,
       status: "success",
     });
